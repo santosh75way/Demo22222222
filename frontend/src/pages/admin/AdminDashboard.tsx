@@ -26,6 +26,7 @@ import {
     ExpandLess as ExpandLessIcon,
     Assessment as AssessmentIcon,
 } from '@mui/icons-material';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -33,9 +34,12 @@ import {
     getAdminSurveys, createAdminSurvey, updateAdminSurveyStatus,
     getSurveyStats, createQuestion, listQuestions, updateQuestion, deleteQuestion,
     createCondition, listConditions, updateCondition, deleteCondition,
+    getAdminSurveyById,
 } from '@/services/surveyApi';
 import type { Survey, SurveyStats, Question, Condition } from '@/services/surveyApi';
 import { toast } from 'react-toastify';
+import AccessBanner from '@/components/survey/AccessBanner';
+import SharingPanel from '@/components/survey/SharingPanel';
 
 // ─── Zod Schemas ─────────────────────────────────────────────────────────────
 
@@ -65,6 +69,8 @@ type ConditionForm = z.infer<typeof conditionSchema>;
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [surveys, setSurveys] = useState<Survey[]>([]);
     const [selectedSurvey, setSelectedSurvey] = useState<Survey | null>(null);
     const [stats, setStats] = useState<SurveyStats | null>(null);
@@ -107,17 +113,29 @@ export default function AdminDashboard() {
             const data = await getAdminSurveys();
             setSurveys(data);
             if (data.length > 0) {
-                setSelectedSurvey(prev => prev ? (data.find(s => s.id === prev.id) ?? data[0]) : data[0]);
+                const surveyIdFromUrl = searchParams.get('surveyId');
+                if (surveyIdFromUrl) {
+                    const fromUrl = data.find((s) => s.id === surveyIdFromUrl);
+                    if (fromUrl) {
+                        setSelectedSurvey(fromUrl);
+                        return;
+                    }
+                }
+
+                setSelectedSurvey((prev) => (prev ? data.find((s) => s.id === prev.id) ?? data[0] : data[0]));
             }
         } catch {
             toast.error('Failed to load surveys');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [searchParams]);
 
     const fetchSurveyData = useCallback(async (surveyId: string) => {
         try {
+            const surveyDetails = await getAdminSurveyById(surveyId);
+            setSelectedSurvey(surveyDetails);
+
             const [qs, cds, st] = await Promise.allSettled([
                 listQuestions(surveyId),
                 listConditions(surveyId),
@@ -126,17 +144,28 @@ export default function AdminDashboard() {
             setQuestions(qs.status === 'fulfilled' ? qs.value : []);
             setConditions(cds.status === 'fulfilled' ? cds.value : []);
             setStats(st.status === 'fulfilled' ? st.value : null);
-        } catch {
-            // silently ignore
+        } catch (err: any) {
+            if (err?.status === 403) {
+                toast.error('No permission to access this survey');
+            } else if (err?.status === 404) {
+                toast.error('Survey not found');
+            } else {
+                toast.error(err?.message || 'Failed to load survey');
+            }
+            setSelectedSurvey(null);
+            setQuestions([]);
+            setConditions([]);
+            setStats(null);
+            navigate('/admin/dashboard', { replace: true });
         }
-    }, []);
+    }, [navigate]);
 
     useEffect(() => { fetchSurveys(); }, [fetchSurveys]);
 
     useEffect(() => {
-        if (selectedSurvey) fetchSurveyData(selectedSurvey.id);
+        if (selectedSurvey?.id) fetchSurveyData(selectedSurvey.id);
         else { setQuestions([]); setConditions([]); setStats(null); }
-    }, [selectedSurvey, fetchSurveyData]);
+    }, [selectedSurvey?.id, fetchSurveyData]);
 
     // ── Socket Logic ──
     useEffect(() => {
@@ -176,12 +205,22 @@ export default function AdminDashboard() {
             }
         });
 
+        // Cleanup function
         return () => {
             socket.off('connect');
             socket.off('disconnect');
             socket.off('connect_error');
             socket.off('survey:stats-updated');
-            socket.disconnect();
+
+            // Adding a small delay to avoid "WebSocket is closed before connection established" warnings
+            // when React StrictMode double-invokes effects or during fast unmounts
+            setTimeout(() => {
+                if (socket.connected) {
+                    socket.disconnect();
+                } else {
+                    socket.close();
+                }
+            }, 100);
         };
     }, [selectedSurvey]);
 
@@ -202,6 +241,10 @@ export default function AdminDashboard() {
 
     const publishSurvey = async () => {
         if (!selectedSurvey) return;
+        if (!canPublish) {
+            toast.error('You do not have permission to publish this survey');
+            return;
+        }
         try {
             const updated = await updateAdminSurveyStatus(selectedSurvey.id, 'PUBLISHED');
             toast.success('Survey published!');
@@ -234,6 +277,10 @@ export default function AdminDashboard() {
 
     const onQuestionSubmit = async (data: QuestionForm) => {
         if (!selectedSurvey) return;
+        if (!canEdit) {
+            toast.error('You do not have permission to edit this survey');
+            return;
+        }
         try {
             const payload = {
                 ...data,
@@ -258,6 +305,10 @@ export default function AdminDashboard() {
     };
 
     const handleDeleteQuestion = async (q: Question) => {
+        if (!canEdit) {
+            toast.error('You do not have permission to edit this survey');
+            return;
+        }
         if (!window.confirm(`Delete question "${q.questionText}"?`)) return;
         try {
             await deleteQuestion(q.id);
@@ -286,6 +337,10 @@ export default function AdminDashboard() {
 
     const onConditionSubmit = async (data: ConditionForm) => {
         if (!selectedSurvey) return;
+        if (!canEdit) {
+            toast.error('You do not have permission to edit this survey');
+            return;
+        }
         try {
             if (editingCondition) {
                 const updated = await updateCondition(editingCondition.id, data);
@@ -304,6 +359,10 @@ export default function AdminDashboard() {
     };
 
     const handleDeleteCondition = async (c: Condition) => {
+        if (!canEdit) {
+            toast.error('You do not have permission to edit this survey');
+            return;
+        }
         const label = questions.find(q => q.id === c.questionId)?.questionText ?? c.questionId;
         if (!window.confirm(`Delete condition on "${label}"?`)) return;
         try {
@@ -319,6 +378,13 @@ export default function AdminDashboard() {
 
     const eligiblePct = stats && stats.totalResponses > 0
         ? Math.round((stats.eligibleCount / stats.totalResponses) * 100) : 0;
+
+    // Derived flags for UI gating
+    const accessLevel = selectedSurvey?.access?.accessLevel ?? 'OWNER';
+    const isOwner = selectedSurvey?.access?.isOwner ?? true;
+    const canEdit = selectedSurvey?.access?.canEdit ?? true;
+    const canManageSharing = selectedSurvey?.access?.canManageSharing ?? false;
+    const canPublish = isOwner && selectedSurvey?.status === 'DRAFT';
 
     if (loading) return (
         <Box p={6} display="flex" flexDirection="column" alignItems="center" gap={2}>
@@ -355,6 +421,8 @@ export default function AdminDashboard() {
                 </Stack>
             </Paper>
 
+            {selectedSurvey && <AccessBanner accessLevel={accessLevel} />}
+
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
 
                 {/* ── Left Column ── */}
@@ -373,7 +441,10 @@ export default function AdminDashboard() {
                             <Select value={selectedSurvey?.id || ''} label="Manage Surveys" sx={{ borderRadius: 2 }}
                                 onChange={e => {
                                     const s = surveys.find(s => s.id === e.target.value);
-                                    if (s) setSelectedSurvey(s);
+                                    if (s) {
+                                        setSelectedSurvey(s);
+                                        setSearchParams({ surveyId: s.id });
+                                    }
                                 }}>
                                 {surveys.length === 0 && <MenuItem disabled>No surveys yet</MenuItem>}
                                 {surveys.map(s => (
@@ -386,7 +457,7 @@ export default function AdminDashboard() {
                                 ))}
                             </Select>
                         </FormControl>
-                        {selectedSurvey?.status === 'DRAFT' && (
+                        {canPublish && (
                             <Tooltip title="Publish this survey to make it available to users">
                                 <Button variant="outlined" color="success" startIcon={<PublishIcon />} onClick={publishSurvey}
                                     sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}>
@@ -417,7 +488,7 @@ export default function AdminDashboard() {
                                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5, minHeight: 36 }}>
                                     Add & edit survey questions for eligibility screening
                                 </Typography>
-                                <Button variant="contained" fullWidth disabled={!selectedSurvey} onClick={openAddQuestion}
+                                <Button variant="contained" fullWidth disabled={!selectedSurvey || !canEdit} onClick={openAddQuestion}
                                     startIcon={<AddIcon />} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}>
                                     Add Question
                                 </Button>
@@ -441,7 +512,7 @@ export default function AdminDashboard() {
                                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5, minHeight: 36 }}>
                                     Set rules to determine user eligibility
                                 </Typography>
-                                <Button variant="contained" fullWidth disabled={!selectedSurvey || questions.length === 0}
+                                <Button variant="contained" fullWidth disabled={!selectedSurvey || questions.length === 0 || !canEdit}
                                     onClick={openAddCondition} startIcon={<TuneIcon />}
                                     sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}>
                                     Set Condition
@@ -481,7 +552,7 @@ export default function AdminDashboard() {
                                                     <TableCell sx={{ fontWeight: 700 }}>Question</TableCell>
                                                     <TableCell sx={{ fontWeight: 700 }}>Type</TableCell>
                                                     <TableCell sx={{ fontWeight: 700 }}>Required</TableCell>
-                                                    <TableCell align="right" sx={{ fontWeight: 700 }}>Actions</TableCell>
+                                                    {canEdit && <TableCell align="right" sx={{ fontWeight: 700 }}>Actions</TableCell>}
                                                 </TableRow>
                                             </TableHead>
                                             <TableBody>
@@ -505,18 +576,20 @@ export default function AdminDashboard() {
                                                             <Chip label={q.isRequired ? 'Yes' : 'No'} size="small"
                                                                 color={q.isRequired ? 'warning' : 'default'} sx={{ fontWeight: 600, fontSize: '0.7rem' }} />
                                                         </TableCell>
-                                                        <TableCell align="right">
-                                                            <Tooltip title="Edit">
-                                                                <IconButton size="small" color="primary" onClick={() => openEditQuestion(q)}>
-                                                                    <EditIcon fontSize="small" />
-                                                                </IconButton>
-                                                            </Tooltip>
-                                                            <Tooltip title="Delete">
-                                                                <IconButton size="small" color="error" onClick={() => handleDeleteQuestion(q)}>
-                                                                    <DeleteIcon fontSize="small" />
-                                                                </IconButton>
-                                                            </Tooltip>
-                                                        </TableCell>
+                                                        {canEdit && (
+                                                            <TableCell align="right">
+                                                                <Tooltip title="Edit">
+                                                                    <IconButton size="small" color="primary" onClick={() => openEditQuestion(q)}>
+                                                                        <EditIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </Tooltip>
+                                                                <Tooltip title="Delete">
+                                                                    <IconButton size="small" color="error" onClick={() => handleDeleteQuestion(q)}>
+                                                                        <DeleteIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </Tooltip>
+                                                            </TableCell>
+                                                        )}
                                                     </TableRow>
                                                 ))}
                                             </TableBody>
@@ -552,7 +625,7 @@ export default function AdminDashboard() {
                                                     <TableCell sx={{ fontWeight: 700 }}>Question</TableCell>
                                                     <TableCell sx={{ fontWeight: 700 }}>Operator</TableCell>
                                                     <TableCell sx={{ fontWeight: 700 }}>Value</TableCell>
-                                                    <TableCell align="right" sx={{ fontWeight: 700 }}>Actions</TableCell>
+                                                    {canEdit && <TableCell align="right" sx={{ fontWeight: 700 }}>Actions</TableCell>}
                                                 </TableRow>
                                             </TableHead>
                                             <TableBody>
@@ -573,18 +646,20 @@ export default function AdminDashboard() {
                                                             <TableCell>
                                                                 <Typography variant="body2" fontWeight={600}>{c.value}</Typography>
                                                             </TableCell>
-                                                            <TableCell align="right">
-                                                                <Tooltip title="Edit">
-                                                                    <IconButton size="small" color="primary" onClick={() => openEditCondition(c)}>
-                                                                        <EditIcon fontSize="small" />
-                                                                    </IconButton>
-                                                                </Tooltip>
-                                                                <Tooltip title="Delete">
-                                                                    <IconButton size="small" color="error" onClick={() => handleDeleteCondition(c)}>
-                                                                        <DeleteIcon fontSize="small" />
-                                                                    </IconButton>
-                                                                </Tooltip>
-                                                            </TableCell>
+                                                            {canEdit && (
+                                                                <TableCell align="right">
+                                                                    <Tooltip title="Edit">
+                                                                        <IconButton size="small" color="primary" onClick={() => openEditCondition(c)}>
+                                                                            <EditIcon fontSize="small" />
+                                                                        </IconButton>
+                                                                    </Tooltip>
+                                                                    <Tooltip title="Delete">
+                                                                        <IconButton size="small" color="error" onClick={() => handleDeleteCondition(c)}>
+                                                                            <DeleteIcon fontSize="small" />
+                                                                        </IconButton>
+                                                                    </Tooltip>
+                                                                </TableCell>
+                                                            )}
                                                         </TableRow>
                                                     );
                                                 })}
@@ -594,6 +669,11 @@ export default function AdminDashboard() {
                                 )}
                             </Collapse>
                         </Box>
+                    )}
+
+                    {/* Sharing Panel */}
+                    {canManageSharing && selectedSurvey && (
+                        <SharingPanel surveyId={selectedSurvey.id} />
                     )}
                 </Box>
 

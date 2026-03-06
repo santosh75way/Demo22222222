@@ -1,32 +1,29 @@
+import { AppError } from '@/common/errors/AppError';
+import { surveyAccessService } from '@/survey-access/survey-access.service';
 import { analyticsRepository } from './analytics.repository';
-import { surveyRepository } from '../survey/survey.repository';
-
-export const getSurveyStats = async (surveyId: string, userId: string) => {
-    const survey = await surveyRepository.findByIdAndUserId(surveyId, userId);
-
-    if (!survey) {
-        throw new Error('Survey not found or unauthorized');
-    }
-
-    return analyticsRepository.getStats(surveyId);
-};
-
-export const getSurveyResponses = async (surveyId: string, userId: string) => {
-    const survey = await surveyRepository.findByIdAndUserId(surveyId, userId);
-
-    if (!survey) {
-        throw new Error('Survey not found or unauthorized');
-    }
-
-    return analyticsRepository.getResponsesBySurvey(surveyId);
-};
-
-export const getSurveysSummary = async () => {
-    return analyticsRepository.getSurveysSummary();
-};
 
 export const analyticsService = {
-    getSurveyStats,
-    getSurveyResponses,
-    getSurveysSummary,
+    /**
+     * Returns stats for a survey. VIEW access required.
+     */
+    async getSurveyStats(surveyId: string, userId: string) {
+        await surveyAccessService.assertSurveyViewAccess(surveyId, userId);
+        return analyticsRepository.getStats(surveyId);
+    },
+
+    /**
+     * Returns all responses for a survey. VIEW access required.
+     */
+    async getSurveyResponses(surveyId: string, userId: string) {
+        await surveyAccessService.assertSurveyViewAccess(surveyId, userId);
+        return analyticsRepository.getResponsesBySurvey(surveyId);
+    },
+
+    /**
+     * Returns a high-level summary across all surveys (admin-level report).
+     * No per-survey access check — guarded at the route level by ADMIN role.
+     */
+    async getSurveysSummary() {
+        return analyticsRepository.getSurveysSummary();
+    },
 };

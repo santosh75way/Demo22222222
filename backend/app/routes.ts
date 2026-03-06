@@ -7,6 +7,9 @@ import { responseRoutes } from '@/response/response.routes';
 import { surveyAnalyticsRoutes } from '@/analytics/analytics.routes';
 import { reportsRoutes } from '@/analytics/reports.routes';
 import surveyUserRoutes from '@/survey-user/survey-user.routes';
+import surveySharingRoutes from '@/survey-sharing/survey-sharing.routes';
+import { surveySharingController } from '@/survey-sharing/survey-sharing.controller';
+import { authenticate } from '@/common/middleware/auth';
 import { Router } from "express";
 
 const router = Router();
@@ -16,6 +19,12 @@ router.use('/admin/surveys/:surveyId/questions', surveyQuestionRoutes);
 router.use('/admin/surveys/:surveyId/conditions', surveyConditionRoutes);
 router.use('/admin/surveys/:surveyId', surveyAnalyticsRoutes);
 router.use('/admin/reports', reportsRoutes);
+
+// Independent verification route for tokens
+router.get('/survey-shares/verify/:token', authenticate, surveySharingController.verifySurveyShareToken);
+
+// Admin survey & sharing routes
+router.use('/admin/surveys/:surveyId', surveySharingRoutes);
 router.use('/admin/surveys', surveyRoutes);
 router.use('/admin/questions', questionRoutes);
 router.use('/admin/conditions', conditionRoutes);

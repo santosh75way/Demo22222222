@@ -9,12 +9,14 @@ import SurveyReport from "@/pages/admin/SurveyReport";
 import UserDashboard from "@/pages/user/UserDashboard";
 import ProfilePage from "@/pages/profile";
 import ErrorBoundaryPage from "@/pages/error-boundary";
+import { SharedSurveyRedirect } from "@/pages/admin/SharedSurveyRedirect";
 
 const protectedRoutes: RouteObject[] = [
   {
     loader: authLoader,
     element: <AuthLayout />,
     errorElement: <ErrorBoundaryPage />,
+    hydrateFallbackElement: <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div>,
     children: [
       {
         path: "/dashboard",
@@ -24,6 +26,10 @@ const protectedRoutes: RouteObject[] = [
         path: "/profile/user",
         element: <ProfilePage />,
       },
+      {
+        path: "/survey/shared/:token",
+        element: <SharedSurveyRedirect />,
+      },
     ],
   },
 
@@ -31,6 +37,7 @@ const protectedRoutes: RouteObject[] = [
     loader: adminLoader,
     element: <AdminLayout />,
     errorElement: <ErrorBoundaryPage />,
+    hydrateFallbackElement: <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div>,
     children: [
       {
         path: "/admin",

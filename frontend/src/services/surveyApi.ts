@@ -3,6 +3,14 @@ import type { ApiResponse } from '@/libs/types';
 
 // ─── Shared Types ───────────────────────────────────────────────────────────
 
+export interface SurveyAccess {
+    accessLevel: 'VIEW' | 'EDIT' | 'OWNER' | 'NONE';
+    isOwner: boolean;
+    canView: boolean;
+    canEdit: boolean;
+    canManageSharing: boolean;
+}
+
 export interface Survey {
     id: string;
     title: string;
@@ -12,6 +20,25 @@ export interface Survey {
     updatedAt: string;
     questions?: Question[];
     conditions?: Condition[];
+    access?: SurveyAccess;
+}
+
+export interface SurveyShare {
+    shareId: string;
+    userId: string;
+    fullName: string;
+    email: string;
+    permission: 'VIEW' | 'EDIT';
+    createdAt: string;
+}
+
+export interface ShareSurveyInput {
+    userEmail: string;
+    permission: 'VIEW' | 'EDIT';
+}
+
+export interface UpdateSharePermissionInput {
+    permission: 'VIEW' | 'EDIT';
 }
 
 export interface Question {
@@ -143,6 +170,36 @@ export const updateCondition = async (
 // DELETE /api/admin/conditions/:conditionId
 export const deleteCondition = async (conditionId: string): Promise<void> => {
     await api.delete(`/api/admin/conditions/${conditionId}`);
+};
+
+// ─── Admin — Sharing ────────────────────────────────────────────────────────
+// POST /api/admin/surveys/:surveyId/share
+export const shareSurvey = async (surveyId: string, data: ShareSurveyInput): Promise<SurveyShare> => {
+    const res = await api.post<ApiResponse<SurveyShare>>(`/api/admin/surveys/${surveyId}/share`, data);
+    return res.data.data;
+};
+
+// GET /api/admin/surveys/:surveyId/shares
+export const getSurveyShares = async (surveyId: string): Promise<SurveyShare[]> => {
+    const res = await api.get<ApiResponse<SurveyShare[]>>(`/api/admin/surveys/${surveyId}/shares`);
+    return res.data.data;
+};
+
+// PATCH /api/admin/surveys/:surveyId/shares/:shareId
+export const updateSurveySharePermission = async (surveyId: string, shareId: string, data: UpdateSharePermissionInput): Promise<SurveyShare> => {
+    const res = await api.patch<ApiResponse<SurveyShare>>(`/api/admin/surveys/${surveyId}/shares/${shareId}`, data);
+    return res.data.data;
+};
+
+// DELETE /api/admin/surveys/:surveyId/shares/:shareId
+export const deleteSurveyShare = async (surveyId: string, shareId: string): Promise<void> => {
+    await api.delete(`/api/admin/surveys/${surveyId}/shares/${shareId}`);
+};
+
+// GET /api/survey-shares/verify/:token
+export const verifySurveyShare = async (token: string): Promise<{ surveyId: string; permission: string }> => {
+    const res = await api.get<ApiResponse<{ surveyId: string; permission: string }>>(`/api/survey-shares/verify/${token}`);
+    return res.data.data;
 };
 
 // ─── Admin — Analytics ──────────────────────────────────────────────────────

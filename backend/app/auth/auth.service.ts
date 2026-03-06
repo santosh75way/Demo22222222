@@ -160,7 +160,7 @@ export const forgotPassword = async (email: string) => {
     },
   });
 
-  const resetLink = `http://localhost:8080/api/auth/reset-password/${resetToken.token}`;
+  const resetLink = `http://localhost:5173/reset-password?token=${resetToken.token}`;
 
   // Send the email
   await sendResetEmail(user.email, resetLink);

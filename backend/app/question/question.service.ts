@@ -1,58 +1,55 @@
+import { SurveyStatus } from '@prisma/client';
+import { AppError } from '@/common/errors/AppError';
+import { surveyAccessService } from '@/survey-access/survey-access.service';
 import { questionRepository } from './question.repository';
-import { surveyRepository } from '../survey/survey.repository';
 import { CreateQuestionDTO, UpdateQuestionDTO } from './question.types';
 
-export const createQuestion = async (surveyId: string, userId: string, data: CreateQuestionDTO) => {
-    const survey = await surveyRepository.findByIdAndUserId(surveyId, userId);
-
-    if (!survey) {
-        throw new Error('Survey not found or unauthorized');
-    }
-
-    return questionRepository.create(surveyId, data);
-};
-
-export const listQuestions = async (surveyId: string, userId: string) => {
-    const survey = await surveyRepository.findByIdAndUserId(surveyId, userId);
-
-    if (!survey) {
-        throw new Error('Survey not found or unauthorized');
-    }
-
-    return questionRepository.findManyBySurveyId(surveyId);
-};
-
-export const updateQuestion = async (questionId: string, userId: string, data: UpdateQuestionDTO) => {
-    const question = await questionRepository.findByIdWithSurvey(questionId);
-
-    if (!question) {
-        throw new Error('Question not found');
-    }
-
-    if (question.survey.createdById !== userId) {
-        throw new Error('Unauthorized');
-    }
-
-    return questionRepository.update(questionId, data);
-};
-
-export const deleteQuestion = async (questionId: string, userId: string) => {
-    const question = await questionRepository.findByIdWithSurvey(questionId);
-
-    if (!question) {
-        throw new Error('Question not found');
-    }
-
-    if (question.survey.createdById !== userId) {
-        throw new Error('Unauthorized');
-    }
-
-    return questionRepository.delete(questionId);
-};
-
 export const questionService = {
-    createQuestion,
-    listQuestions,
-    updateQuestion,
-    deleteQuestion,
+    /**
+     * Creates a question inside a survey. EDIT access required.
+     */
+    async createQuestion(surveyId: string, userId: string, data: CreateQuestionDTO) {
+        await surveyAccessService.assertSurveyEditAccess(surveyId, userId);
+        return questionRepository.create(surveyId, data);
+    },
+
+    /**
+     * Lists questions for a survey. VIEW access required.
+     */
+    async listQuestions(surveyId: string, userId: string) {
+        await surveyAccessService.assertSurveyViewAccess(surveyId, userId);
+        return questionRepository.findManyBySurveyId(surveyId);
+    },
+
+    /**
+     * Updates a question. Resolves surveyId from the question, then asserts EDIT access.
+     */
+    async updateQuestion(questionId: string, userId: string, data: UpdateQuestionDTO) {
+        const question = await questionRepository.findByIdWithSurvey(questionId);
+        if (!question) {
+            throw new AppError(404, 'Question not found', 'NOT_FOUND');
+        }
+
+        await surveyAccessService.assertSurveyEditAccess(question.surveyId, userId);
+
+        if (question.survey.status === SurveyStatus.CLOSED) {
+            throw new AppError(400, 'Cannot edit a question in a closed survey', 'BAD_REQUEST');
+        }
+
+        return questionRepository.update(questionId, data);
+    },
+
+    /**
+     * Deletes a question. Resolves surveyId from the question, then asserts EDIT access.
+     */
+    async deleteQuestion(questionId: string, userId: string) {
+        const question = await questionRepository.findByIdWithSurvey(questionId);
+        if (!question) {
+            throw new AppError(404, 'Question not found', 'NOT_FOUND');
+        }
+
+        await surveyAccessService.assertSurveyEditAccess(question.surveyId, userId);
+
+        return questionRepository.delete(questionId);
+    },
 };

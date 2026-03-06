@@ -23,8 +23,8 @@ const publicRoutes: RouteObject[] = [
     ],
   },
 
-  { path: "/login", element: <LoginPage />, loader: guestLoader },
-  { path: "/signup", element: <SignupPage />, loader: guestLoader },
+  { path: "/login", element: <LoginPage />, loader: guestLoader, hydrateFallbackElement: <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div> },
+  { path: "/signup", element: <SignupPage />, loader: guestLoader, hydrateFallbackElement: <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
   { path: "/api/auth/google/callback", element: <GoogleCallback /> },

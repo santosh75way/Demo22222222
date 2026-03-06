@@ -8,7 +8,7 @@ export const signupValidation = [
     .isEmail()
     .withMessage('Please provide a valid email address')
     .normalizeEmail(),
-  
+
   body('password')
     .trim()
     .notEmpty()
@@ -17,7 +17,7 @@ export const signupValidation = [
     .withMessage('Password must be at least 8 characters long')
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/)
     .withMessage('Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character'),
-  
+
   body('fullName')
     .notEmpty()
     .withMessage('Full name is required')
@@ -34,7 +34,7 @@ export const loginValidation = [
     .isEmail()
     .withMessage('Please provide a valid email address')
     .normalizeEmail(),
-  
+
   body('password')
     .trim()
     .notEmpty()
@@ -56,11 +56,11 @@ export const resetPasswordValidation = [
     .trim()
     .notEmpty()
     .withMessage('Reset token is required'),
-  
-  body('password')
+
+  body('newPassword')
     .trim()
     .notEmpty()
-    .withMessage('Password is required')
+    .withMessage('New password is required')
     .isLength({ min: 8 })
     .withMessage('Password must be at least 8 characters long')
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/)
@@ -72,7 +72,7 @@ export const changePasswordValidation = [
     .trim()
     .notEmpty()
     .withMessage('Current password is required'),
-  
+
   body('newPassword')
     .trim()
     .notEmpty()
@@ -95,7 +95,7 @@ export const updateProfileValidation = [
     .trim()
     .isLength({ min: 2, max: 100 })
     .withMessage('Name must be between 2 and 100 characters'),
-  
+
   body('email')
     .optional()
     .trim()

@@ -20,9 +20,10 @@ model User {
   role      Role      @default(USER)
 
   // Relations
-  resetTokens PasswordResetToken[]
-  surveys     Survey[]
-  responses   Response[]
+  resetTokens   PasswordResetToken[]
+  surveys       Survey[]
+  responses     Response[]
+  sharedSurveys SurveyShare[]
 
   @@index([email])
   @@map("users")
@@ -58,10 +59,11 @@ model Survey {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
-  createdBy  User        @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy  User          @relation(fields: [createdById], references: [id], onDelete: Cascade)
   questions  Question[]
   conditions Condition[]
   responses  Response[]
+  shares     SurveyShare[]
 
   @@index([createdById])
   @@index([status])
@@ -160,4 +162,28 @@ enum ConditionOperator {
 enum EligibilityStatus {
   ELIGIBLE
   NOT_ELIGIBLE
+}
+
+enum SurveyPermission {
+  VIEW
+  EDIT
+}
+
+model SurveyShare {
+  id         String           @id @default(cuid())
+  surveyId   String
+  userId     String
+  permission SurveyPermission
+  token      String           @unique @default(cuid())
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([surveyId, userId])
+  @@index([surveyId])
+  @@index([userId])
+  @@index([token])
+  @@map("survey_shares")
 }

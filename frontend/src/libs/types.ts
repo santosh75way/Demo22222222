@@ -22,13 +22,19 @@ export interface Service {
   id: string;
   name: string;
   description?: string;
-  duration: number; 
+  duration: number;
   price: number;
   active: boolean;
 }
 
+export interface ValidationErrorDetail {
+  field: string;
+  message: string;
+}
+
 export interface ErrorResponse {
   message: string;
+  errors?: ValidationErrorDetail[];
 }
 
 export interface AxiosRequestConfigWithRetry extends AxiosRequestConfig {
@@ -86,6 +92,6 @@ export interface LoginResponse {
   refreshToken: string;
 }
 
-export interface GoogleLoginResponse extends LoginResponse {}
+export interface GoogleLoginResponse extends LoginResponse { }
 
 

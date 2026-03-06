@@ -113,10 +113,30 @@ api.interceptors.response.use(
       }
     }
 
-    return Promise.reject({
-      status: error.response.status,
-      message: error.response.data?.message || "Something went wrong",
-    });
+    let errorMessage = "An unexpected error occurred. Please try again.";
+
+    // Check if the server returned a JSON error response
+    if (error.response?.data) {
+      if (typeof error.response.data.message === 'string') {
+        errorMessage = error.response.data.message;
+      }
+
+      // Override with a specific validation error if available
+      const validationErrors = error.response.data.errors;
+      if (Array.isArray(validationErrors) && validationErrors.length > 0) {
+        errorMessage = validationErrors[0].message;
+      }
+    } else if (error.message) {
+      // Fallback to Axios's internal error message (e.g. Network Error)
+      errorMessage = error.message;
+    }
+
+    // Always reject with an Error object so catch(error: any) gets a standard shape
+    const customError = new Error(errorMessage);
+    (customError as any).status = error.response?.status;
+    (customError as any).errors = error.response?.data?.errors;
+
+    return Promise.reject(customError);
   },
 );
 
